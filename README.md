@@ -117,13 +117,13 @@ npm install && npm run start:dev
 cd simple-jobs-python-flask
 python -m venv venv && source venv/bin/activate   # Windows: venv\Scripts\activate
 pip install -r requirements.txt
-python app.py
+python main.py
 
 # FastAPI + APScheduler
 cd simple-jobs-python-fastapi
 python -m venv venv && source venv/bin/activate
 pip install -r requirements.txt
-python app.py
+python main.py
 ```
 
 ---
@@ -175,13 +175,13 @@ npm install && npm start
 cd simple-rest-python-flask
 python -m venv venv && source venv/bin/activate
 pip install -r requirements.txt
-python app.py
+python main.py
 
 # FastAPI / uvicorn (포트 5202)
 cd simple-rest-python-fastapi
 python -m venv venv && source venv/bin/activate
 pip install -r requirements.txt
-python app.py
+python main.py
 ```
 
 ---
@@ -422,7 +422,7 @@ def after(response):
 **Flask 프로덕션 서버 (waitress)**
 
 ```python
-# app.py — Flask dev server 경고 제거
+# main.py — Flask dev server 경고 제거
 from waitress import serve
 serve(app, host='0.0.0.0', port=5201)
 ```

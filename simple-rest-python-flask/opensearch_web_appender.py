@@ -3,6 +3,7 @@ OpenSearch Web Appender — Flask용 (HTTP 요청 추적 포함)
 표준 라이브러리만 사용, 추가 의존성 없음
 """
 
+import atexit
 import base64
 import json
 import os
@@ -16,6 +17,9 @@ import urllib.request
 from datetime import datetime, timezone, timedelta
 
 KST = timezone(timedelta(hours=9), 'KST')
+
+_MAX_RETRIES  = 3
+_RETRY_DELAY  = 1
 
 
 class OpenSearchWebAppender:
@@ -49,6 +53,7 @@ class OpenSearchWebAppender:
         self._running = True
         self._thread  = threading.Thread(target=self._run, args=(flush_interval_seconds,), daemon=True)
         self._thread.start()
+        atexit.register(self.stop)
 
     def log(self, level: str, message: str, **extra):
         now   = datetime.now(timezone.utc)
@@ -112,22 +117,28 @@ class OpenSearchWebAppender:
             return
         bulk = ''
         for idx, doc in items:
-            bulk += json.dumps({'index': {'_index': idx}}) + '\n'
-            bulk += json.dumps(doc) + '\n'
-            if len(bulk.encode()) >= self._max_bytes:
+            meta = json.dumps({'index': {'_index': idx}}) + '\n'
+            line = json.dumps(doc) + '\n'
+            if bulk and len((bulk + meta + line).encode()) > self._max_bytes:
                 self._send(bulk)
                 bulk = ''
+            bulk += meta + line
         if bulk:
             self._send(bulk)
 
     def _send(self, body: str):
-        try:
-            data = body.encode('utf-8')
-            req  = urllib.request.Request(self._url, data=data, method='POST')
-            req.add_header('Content-Type', 'application/json; charset=UTF-8')
-            if self._auth:
-                req.add_header('Authorization', self._auth)
-            with urllib.request.urlopen(req, context=self._ssl_ctx, timeout=10):
-                pass
-        except Exception as e:
-            print(f'[OpenSearch] 전송 실패: {e}', flush=True)
+        data = body.encode('utf-8')
+        for attempt in range(1, _MAX_RETRIES + 1):
+            try:
+                req = urllib.request.Request(self._url, data=data, method='POST')
+                req.add_header('Content-Type', 'application/json; charset=UTF-8')
+                if self._auth:
+                    req.add_header('Authorization', self._auth)
+                with urllib.request.urlopen(req, context=self._ssl_ctx, timeout=10):
+                    pass
+                return
+            except Exception as e:
+                if attempt < _MAX_RETRIES:
+                    time.sleep(_RETRY_DELAY)
+                else:
+                    print(f'[OpenSearch] 전송 실패 ({_MAX_RETRIES}회 재시도 후 포기): {e}', flush=True)

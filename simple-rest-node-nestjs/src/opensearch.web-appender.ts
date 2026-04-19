@@ -117,14 +117,15 @@ export class OpenSearchWebAppender implements NestMiddleware {
     let bulk = '';
     let batchItems: Array<{ index: string; doc: Record<string, unknown> }> = [];
     for (const item of items) {
-      bulk += JSON.stringify({ index: { _index: item.index } }) + '\n';
-      bulk += JSON.stringify(item.doc) + '\n';
-      batchItems.push(item);
-      if (Buffer.byteLength(bulk) >= this.maxBytes) {
+      const meta = JSON.stringify({ index: { _index: item.index } }) + '\n';
+      const doc  = JSON.stringify(item.doc) + '\n';
+      if (bulk && Buffer.byteLength(bulk) + Buffer.byteLength(meta + doc) > this.maxBytes) {
         this.send(bulk, batchItems);
         bulk = '';
         batchItems = [];
       }
+      bulk += meta + doc;
+      batchItems.push(item);
     }
     if (bulk) this.send(bulk, batchItems);
   }
