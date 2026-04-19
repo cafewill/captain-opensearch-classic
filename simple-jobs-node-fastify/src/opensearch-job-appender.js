@@ -85,14 +85,15 @@ class OpenSearchJobAppender {
     let bulk = '';
     let batchItems = [];
     for (const item of items) {
-      bulk += JSON.stringify({ index: { _index: item.index } }) + '\n';
-      bulk += JSON.stringify(item.doc) + '\n';
-      batchItems.push(item);
-      if (Buffer.byteLength(bulk) >= this._maxBytes) {
+      const meta = JSON.stringify({ index: { _index: item.index } }) + '\n';
+      const doc  = JSON.stringify(item.doc) + '\n';
+      if (bulk && Buffer.byteLength(bulk) + Buffer.byteLength(meta + doc) > this._maxBytes) {
         this._send(bulk, batchItems);
         bulk = '';
         batchItems = [];
       }
+      bulk += meta + doc;
+      batchItems.push(item);
     }
     if (bulk) this._send(bulk, batchItems);
   }

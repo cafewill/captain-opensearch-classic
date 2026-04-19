@@ -76,6 +76,7 @@ public class OpenSearchWebAppender extends UnsynchronizedAppenderBase<ILoggingEv
         DateTimeFormatter.ISO_OFFSET_DATE_TIME.withZone(ZoneId.of("Asia/Seoul"));
 
     private static final Set<String> NUMERIC_MDC_FIELDS = Set.of("http_status", "duration_ms");
+    private static final Set<String> FIXED_DOC_FIELDS   = Set.of("app", "env", "instance_id");
 
     @Override
     public void start() {
@@ -184,6 +185,7 @@ public class OpenSearchWebAppender extends UnsynchronizedAppenderBase<ILoggingEv
         if (mdc != null && !mdc.isEmpty()) {
             for (Map.Entry<String, String> entry : mdc.entrySet()) {
                 String k = entry.getKey();
+                if (FIXED_DOC_FIELDS.contains(k)) continue;
                 String v = entry.getValue();
                 doc.append(",\"").append(esc(k)).append("\":");
                 if (NUMERIC_MDC_FIELDS.contains(k) && isNumeric(v)) {
@@ -252,10 +254,14 @@ public class OpenSearchWebAppender extends UnsynchronizedAppenderBase<ILoggingEv
             try (OutputStream os = conn.getOutputStream()) { os.write(bytes); }
 
             int status = conn.getResponseCode();
-            if (status >= 400) {
-                addWarn("OpenSearch _bulk HTTP " + status);
-                try (InputStream es = conn.getErrorStream()) {
-                    if (es != null) es.transferTo(OutputStream.nullOutputStream());
+            try (InputStream is = status >= 400 ? conn.getErrorStream() : conn.getInputStream()) {
+                if (is != null) {
+                    String resp = new String(is.readAllBytes(), StandardCharsets.UTF_8);
+                    if (status >= 400) {
+                        addWarn("OpenSearch _bulk HTTP " + status + ": " + resp);
+                    } else if (resp.contains("\"errors\":true")) {
+                        addWarn("OpenSearch _bulk partial errors: " + resp.substring(0, Math.min(500, resp.length())));
+                    }
                 }
             }
             conn.disconnect();

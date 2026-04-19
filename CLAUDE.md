@@ -2,7 +2,7 @@
 
 ## 변수 정의
 ```
-REPO=captain-opensearch
+REPO=captain-opensearch-classic
 NS=claude (삼순이 지정: claude, chatgpt, gemini)
 TOOL=opensearch
 LABEL=작업자 또는 목적/용도 구분 정보 (선택, 기본값: .who 파일의 LABEL 사용)
@@ -91,7 +91,7 @@ fi
 **git 리파지터리**
 ```
 https://github.com/cafewill/{REPO}
-# 예: https://github.com/cafewill/captain-opensearch
+# 예: https://github.com/cafewill/captain-opensearch-classic
 ```
 
 **git 브랜치**
