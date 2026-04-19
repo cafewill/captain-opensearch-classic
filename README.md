@@ -328,6 +328,52 @@ public static class MdcWebFilter extends OncePerRequestFilter {
 }
 ```
 
+**⑦ 안정성 개선 (OpenSearch 3.6 대응 포함)**
+
+> 아래 세 가지 수정이 `send()` / `toBulkLine()` 에 반영되어 있습니다.
+
+**Fix 1 — 응답 바디 소비 (커넥션 풀 소진 해결)**
+
+`HttpURLConnection`은 응답 바디를 끝까지 읽어야 커넥션이 풀에 반환됩니다.
+성공 응답(2xx)도 `getInputStream().readAllBytes()` 로 소비합니다.
+
+```java
+int status = conn.getResponseCode();
+try (InputStream is = status >= 400 ? conn.getErrorStream() : conn.getInputStream()) {
+    if (is != null) {
+        String resp = new String(is.readAllBytes(), StandardCharsets.UTF_8);
+        if (status >= 400) {
+            addWarn("OpenSearch _bulk HTTP " + status + ": " + resp);
+        } else if (resp.contains("\"errors\":true")) {
+            addWarn("OpenSearch _bulk partial errors: " + resp.substring(0, Math.min(500, resp.length())));
+        }
+    }
+}
+conn.disconnect();
+```
+
+**Fix 2 — 중복 JSON 필드 제거 (OpenSearch 3.6 거부 해결)**
+
+`MdcJobFilter`가 MDC에 `app` / `env` / `instance_id`를 설정하고,  
+`toBulkLine()`도 동일 필드를 직접 추가하면 중복 키가 발생합니다.  
+OpenSearch 3.6부터 `Duplicate field` 오류로 문서 자체를 거부하므로, MDC 순회 시 고정 필드를 skip합니다.
+
+```java
+private static final Set<String> FIXED_DOC_FIELDS = Set.of("app", "env", "instance_id");
+
+// toBulkLine() 내 MDC 순회
+for (Map.Entry<String, String> entry : mdc.entrySet()) {
+    String k = entry.getKey();
+    if (FIXED_DOC_FIELDS.contains(k)) continue;  // 중복 방지
+    ...
+}
+```
+
+**Fix 3 — `"errors":true` 감지 (Silent Failure 해결)**
+
+`_bulk` API는 문서 거부 시에도 HTTP 200을 반환합니다.  
+응답 바디의 `"errors":true`를 확인하여 `addWarn()`으로 경고를 출력합니다. (Fix 1 코드에 포함)
+
 ### 2-4. Node.js — 설정 방법
 
 **.env**
@@ -377,6 +423,27 @@ export class OpenSearchWebAppender {
     const host     = process.env.OPENSEARCH_HOST     ?? 'localhost';
     ...
   }
+}
+```
+
+**배치 바이트 초과 방지 (선제 체크)**
+
+아이템 추가 후 크기를 확인하면 단일 대용량 문서로 인해 배치가 `maxBatchBytes`를 초과할 수 있습니다.  
+아이템 추가 전 미리 크기를 계산하여 초과 시 먼저 플러시합니다.
+
+```js
+// _flush() 내부
+for (const item of items) {
+  const meta = JSON.stringify({ index: { _index: item.index } }) + '\n';
+  const doc  = JSON.stringify(item.doc) + '\n';
+  // 추가 전 선제 체크 — 현재 bulk + 새 항목이 한계를 초과하면 먼저 전송
+  if (bulk && Buffer.byteLength(bulk) + Buffer.byteLength(meta + doc) > this._maxBytes) {
+    this._send(bulk, batchItems);
+    bulk = '';
+    batchItems = [];
+  }
+  bulk += meta + doc;
+  batchItems.push(item);
 }
 ```
 
@@ -433,6 +500,55 @@ serve(app, host='0.0.0.0', port=5201)
 self._ssl_ctx = ssl.create_default_context()
 self._ssl_ctx.check_hostname = False
 self._ssl_ctx.verify_mode    = ssl.CERT_NONE
+```
+
+**재전송 로직 (3회 재시도)**
+
+네트워크 오류 발생 시 최대 3회, 1초 간격으로 재시도합니다.  
+모든 재시도 실패 시 경고 메시지를 콘솔에 출력합니다.
+
+```python
+_MAX_RETRIES = 3
+_RETRY_DELAY = 1  # seconds
+
+def _send(self, body: str):
+    data = body.encode('utf-8')
+    for attempt in range(1, _MAX_RETRIES + 1):
+        try:
+            req = urllib.request.Request(self._url, data=data, method='POST')
+            ...
+            with urllib.request.urlopen(req, context=self._ssl_ctx, timeout=10):
+                pass
+            return  # 성공 시 즉시 반환
+        except Exception as e:
+            if attempt < _MAX_RETRIES:
+                time.sleep(_RETRY_DELAY)
+            else:
+                print(f'[OpenSearch] 전송 실패 ({_MAX_RETRIES}회 재시도 후 포기): {e}', flush=True)
+```
+
+**종료 시 잔여 로그 플러시 (atexit)**
+
+daemon 스레드는 프로세스 종료 시 강제 중단됩니다.  
+`atexit.register(self.stop)`으로 종료 전 큐에 남은 로그를 반드시 전송합니다.
+
+```python
+import atexit
+
+# __init__ 내부
+self._running = True
+self._thread  = threading.Thread(target=self._run, ..., daemon=True)
+self._thread.start()
+atexit.register(self.stop)  # 프로세스 종료 시 자동 호출
+
+def stop(self):
+    self._running = False
+    self._flush()  # 큐 잔여분 즉시 전송
+
+def _run(self, interval: int):
+    while self._running:  # _running=False 시 루프 종료
+        time.sleep(interval)
+        self._flush()
 ```
 
 ---
