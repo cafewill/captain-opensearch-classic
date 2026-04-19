@@ -18,9 +18,6 @@ from datetime import datetime, timezone, timedelta
 
 KST = timezone(timedelta(hours=9), 'KST')
 
-_MAX_RETRIES  = 3
-_RETRY_DELAY  = 1
-
 
 class OpenSearchWebAppender:
     def __init__(
@@ -43,6 +40,7 @@ class OpenSearchWebAppender:
         self._max_bytes   = max_batch_bytes
         self._url         = f'{scheme}://{host}:{port}/_bulk'
         self._queue       = queue.Queue(maxsize=queue_size)
+        self._retry       = []  # 전송 실패 항목 — 다음 _flush() 에서 우선 처리
         self._auth        = None
         if username:
             creds      = base64.b64encode(f'{username}:{password}'.encode()).decode()
@@ -84,7 +82,9 @@ class OpenSearchWebAppender:
             self._flush()
 
     def _flush(self):
-        items = []
+        # 이전 전송 실패 항목을 우선 처리 후 새 항목 추가
+        items = self._retry
+        self._retry = []
         try:
             while True:
                 items.append(self._queue.get_nowait())
@@ -92,30 +92,35 @@ class OpenSearchWebAppender:
             pass
         if not items:
             return
-        bulk = ''
-        for idx, doc in items:
-            meta = json.dumps({'index': {'_index': idx}}) + '\n'
-            line = json.dumps(doc) + '\n'
-            if bulk and len((bulk + meta + line).encode()) > self._max_bytes:
-                self._send(bulk)
-                bulk = ''
-            bulk += meta + line
+        bulk  = ''
+        batch = []
+        for item in items:
+            meta     = json.dumps({'index': {'_index': item[0]}}) + '\n'
+            doc_str  = json.dumps(item[1]) + '\n'
+            addition = len((meta + doc_str).encode())
+            # 추가 전 초과 여부 확인 — 배치에 내용이 있을 때만 먼저 전송
+            if bulk and len(bulk.encode()) + addition > self._max_bytes:
+                self._send(batch, bulk)
+                bulk  = ''
+                batch = []
+            bulk  += meta + doc_str
+            batch.append(item)
         if bulk:
-            self._send(bulk)
+            self._send(batch, bulk)
 
-    def _send(self, body: str):
-        data = body.encode('utf-8')
-        for attempt in range(1, _MAX_RETRIES + 1):
-            try:
-                req = urllib.request.Request(self._url, data=data, method='POST')
-                req.add_header('Content-Type', 'application/json; charset=UTF-8')
-                if self._auth:
-                    req.add_header('Authorization', self._auth)
-                with urllib.request.urlopen(req, context=self._ssl_ctx, timeout=10):
-                    pass
-                return
-            except Exception as e:
-                if attempt < _MAX_RETRIES:
-                    time.sleep(_RETRY_DELAY)
-                else:
-                    print(f'[OpenSearch] 전송 실패 ({_MAX_RETRIES}회 재시도 후 포기): {e}', flush=True)
+    def _send(self, items: list, body: str):
+        try:
+            data = body.encode('utf-8')
+            req  = urllib.request.Request(self._url, data=data, method='POST')
+            req.add_header('Content-Type', 'application/json; charset=UTF-8')
+            if self._auth:
+                req.add_header('Authorization', self._auth)
+            with urllib.request.urlopen(req, context=self._ssl_ctx, timeout=10):
+                pass
+        except Exception as e:
+            print(f'[OpenSearch] 전송 실패: {e}', flush=True)
+            # 큐 여유가 있으면 다음 flush 에서 재시도
+            if len(self._retry) + len(items) <= self._queue.maxsize:
+                self._retry = items + self._retry
+            else:
+                print(f'[OpenSearch] {len(items)}건 유실 (재시도 용량 초과)', flush=True)
