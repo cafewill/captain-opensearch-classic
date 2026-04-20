@@ -3,9 +3,7 @@
 
     <springProperty scope="context" name="OPENSEARCH_ENV"           source="opensearch.env"                          defaultValue="local"/>
     <springProperty scope="context" name="OPENSEARCH_NAME"          source="opensearch.name"                         defaultValue="app"/>
-    <springProperty scope="context" name="OPENSEARCH_SCHEME"        source="opensearch.scheme"                       defaultValue="https"/>
-    <springProperty scope="context" name="OPENSEARCH_HOST"          source="opensearch.host"                         defaultValue="localhost"/>
-    <springProperty scope="context" name="OPENSEARCH_PORT"          source="opensearch.port"                         defaultValue="9200"/>
+    <springProperty scope="context" name="OPENSEARCH_URL"           source="opensearch.url"                          defaultValue="https://localhost:9200"/>
     <springProperty scope="context" name="OPENSEARCH_USER"          source="opensearch.username"                     defaultValue="admin"/>
     <springProperty scope="context" name="OPENSEARCH_PASS"          source="opensearch.password"                     defaultValue=""/>
     <springProperty scope="context" name="OPENSEARCH_MAX_BYTES"     source="opensearch.batch.max-bytes"              defaultValue="1000000"/>
@@ -35,7 +33,7 @@
         spring.application.name 이 OPENSEARCH_NAME 으로 바인딩되어 자동 반영됨
     -->
     <appender name="OPENSEARCH" class="com.cube.simple.config.OpenSearchJobAppender">
-        <url>${OPENSEARCH_SCHEME}://${OPENSEARCH_HOST}:${OPENSEARCH_PORT}/_bulk</url>
+        <url>${OPENSEARCH_URL}/_bulk</url>
         <index>logs-${OPENSEARCH_NAME}-%date{yyyy.MM.dd}</index>
         <username>${OPENSEARCH_USER}</username>
         <password>${OPENSEARCH_PASS}</password>

@@ -14,9 +14,7 @@ import db
 from opensearch_web_appender import OpenSearchWebAppender
 
 appender = OpenSearchWebAppender(
-    scheme                = os.environ.get('OPENSEARCH_SCHEME',   'https'),
-    host                  = os.environ.get('OPENSEARCH_HOST',     'localhost'),
-    port                  = int(os.environ.get('OPENSEARCH_PORT', '9200')),
+    url                   = os.environ.get('OPENSEARCH_URL',      'https://localhost:9200'),
     username              = os.environ.get('OPENSEARCH_USERNAME', ''),
     password              = os.environ.get('OPENSEARCH_PASSWORD', ''),
     app                   = os.environ.get('OPENSEARCH_NAME',     'simple-rest-python-fastapi'),
