@@ -222,9 +222,7 @@ src/main/java/{base-package}/config/ 에 복사 후 패키지 선언만 수정
 **② `logback-spring.xml` — OPENSEARCH Appender 등록**
 
 ```xml
-<springProperty scope="context" name="OPENSEARCH_SCHEME" source="opensearch.scheme" defaultValue="https"/>
-<springProperty scope="context" name="OPENSEARCH_HOST"   source="opensearch.host"   defaultValue="localhost"/>
-<springProperty scope="context" name="OPENSEARCH_PORT"   source="opensearch.port"   defaultValue="9200"/>
+<springProperty scope="context" name="OPENSEARCH_URL"    source="opensearch.url"    defaultValue="https://localhost:9200"/>
 <springProperty scope="context" name="OPENSEARCH_USER"   source="opensearch.username" defaultValue=""/>
 <springProperty scope="context" name="OPENSEARCH_PASS"   source="opensearch.password" defaultValue=""/>
 <springProperty scope="context" name="OPENSEARCH_NAME"   source="spring.application.name" defaultValue="app"/>
@@ -232,7 +230,7 @@ src/main/java/{base-package}/config/ 에 복사 후 패키지 선언만 수정
 
 <!-- 배치잡용 -->
 <appender name="OPENSEARCH" class="{package}.config.OpenSearchJobAppender">
-    <url>${OPENSEARCH_SCHEME}://${OPENSEARCH_HOST}:${OPENSEARCH_PORT}/_bulk</url>
+    <url>${OPENSEARCH_URL}/_bulk</url>
     <index>logs-${OPENSEARCH_NAME}-%date{yyyy.MM.dd}</index>
     <username>${OPENSEARCH_USER}</username>
     <password>${OPENSEARCH_PASS}</password>
@@ -254,9 +252,7 @@ src/main/java/{base-package}/config/ 에 복사 후 패키지 선언만 수정
 ```properties
 spring.application.name=simple-rest-spring-maven
 opensearch.env=local
-opensearch.scheme=https
-opensearch.host=localhost
-opensearch.port=9200
+opensearch.url=https://localhost:9200
 opensearch.username=admin
 opensearch.password=Demo3543##
 opensearch.batch.max-bytes=1000000
@@ -379,9 +375,7 @@ for (Map.Entry<String, String> entry : mdc.entrySet()) {
 **.env**
 
 ```dotenv
-OPENSEARCH_SCHEME=https
-OPENSEARCH_HOST=localhost
-OPENSEARCH_PORT=9200
+OPENSEARCH_URL=https://localhost:9200
 OPENSEARCH_USERNAME=admin
 OPENSEARCH_PASSWORD=Demo3543##
 ```
@@ -392,9 +386,7 @@ OPENSEARCH_PASSWORD=Demo3543##
 const OpenSearchWebAppender = require('./opensearch-web-appender');
 
 const appender = new OpenSearchWebAppender({
-  scheme:   process.env.OPENSEARCH_SCHEME   || 'https',
-  host:     process.env.OPENSEARCH_HOST     || 'localhost',
-  port:     parseInt(process.env.OPENSEARCH_PORT || '9200'),
+  url:      process.env.OPENSEARCH_URL      || 'https://localhost:9200',
   username: process.env.OPENSEARCH_USERNAME || '',
   password: process.env.OPENSEARCH_PASSWORD || '',
   app:      'simple-rest-node-express',
@@ -419,8 +411,7 @@ const opts = { ..., rejectUnauthorized: false };
 export class OpenSearchWebAppender {
   constructor() {
     // NestJS DI: 파라미터 타입이 Object로 추론되어 주입 불가 → process.env 직접 참조
-    const scheme   = process.env.OPENSEARCH_SCHEME   ?? 'https';
-    const host     = process.env.OPENSEARCH_HOST     ?? 'localhost';
+    const url = process.env.OPENSEARCH_URL ?? 'https://localhost:9200';
     ...
   }
 }
@@ -452,9 +443,7 @@ for (const item of items) {
 **.env**
 
 ```dotenv
-OPENSEARCH_SCHEME=https
-OPENSEARCH_HOST=localhost
-OPENSEARCH_PORT=9200
+OPENSEARCH_URL=https://localhost:9200
 OPENSEARCH_USERNAME=admin
 OPENSEARCH_PASSWORD=Demo3543##
 ```
@@ -468,9 +457,7 @@ import os
 
 load_dotenv()
 appender = OpenSearchWebAppender(
-    scheme   = os.getenv('OPENSEARCH_SCHEME',   'https'),
-    host     = os.getenv('OPENSEARCH_HOST',     'localhost'),
-    port     = int(os.getenv('OPENSEARCH_PORT', '9200')),
+    url      = os.getenv('OPENSEARCH_URL',      'https://localhost:9200'),
     username = os.getenv('OPENSEARCH_USERNAME', ''),
     password = os.getenv('OPENSEARCH_PASSWORD', ''),
     app      = 'simple-rest-python-flask',
